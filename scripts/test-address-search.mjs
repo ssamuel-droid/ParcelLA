@@ -6,12 +6,17 @@ process.env.SUPABASE_SERVICE_KEY ||= 'test-service-key';
 
 const {
   searchDbVariants,
+  siteSearchDbClauses,
   searchVariants,
   siteMatchesSearch,
   parseUnitStreetSearch,
 } = await import('../api/routes/sites.js');
 const require = createRequire(import.meta.url);
 const { knownProjectMetadata } = require('../.github/scripts/underwrite.cjs');
+
+assert.ok(siteSearchDbClauses('Reseda').includes('neighborhood.ilike.Reseda'));
+assert.ok(siteSearchDbClauses('7745 Wilbur').includes('address.like.7745%'));
+assert.equal(siteMatchesSearch({ addr: '7745 N WILBUR AVE', hood: 'Reseda', units: 189 }, 'Reseda'), true);
 
 assert.deepEqual(
   searchVariants('17829 W Halstead St'),

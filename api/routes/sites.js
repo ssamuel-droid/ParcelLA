@@ -2295,6 +2295,9 @@ function siteSearchDbClauses(value) {
     }
 
     clauses.push(`address.ilike.%${normalized}%`);
+    if (/^[a-z][a-z -]*$/i.test(normalized)) {
+      clauses.push(`neighborhood.ilike.${normalized}`);
+    }
     if (/^\d{2,}-\d{2,}(?:-|$)/.test(normalized)) {
       clauses.push(`permit_source_id.ilike.${normalized}%`);
     }
@@ -3015,15 +3018,20 @@ async function fetchMergedDashboardTypePage(projectTypes, queryParams, requested
   const sortColumn = sortColumns[sort] || 'net_profit';
   const ascending = sort === 'price-a';
   const rowsPerType = requestedOffset + requestedLimit;
-  const results = await Promise.all(projectTypes.map(async projectType => {
+  // The composite index can serve the sort directly when type and status
+  // are both fixed. Merge the top rows from each disjoint group.
+  const groups = projectTypes.flatMap(projectType =>
+    ['active', 'off-market'].map(status => ({ projectType, status }))
+  );
+  const results = await Promise.all(groups.map(async ({ projectType, status }) => {
     const result = await runTimedSitePageQuery(
       supabase
         .from('sites')
         .select(SITE_PREVIEW_SELECT)
         .eq('project_type', projectType)
-        .in('status', ['active', 'off-market'])
+        .eq('status', status)
         .not('net_profit', 'is', null)
-        .order(sortColumn, { ascending, nullsFirst: false })
+        .order(sortColumn, { ascending, nullsFirst: sortColumn === 'net_profit' })
         .range(0, rowsPerType - 1)
     );
     if (result.error) throw result.error;
@@ -3834,6 +3842,7 @@ export {
   parsePdisProfile,
   pdisDocumentRow,
   parseUnitStreetSearch,
+  siteSearchDbClauses,
   searchDbVariants,
   searchVariants,
   siteMatchesSearch,
